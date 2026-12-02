@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1E622A">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Pallet Tracker</title>
+<style>
+/* Smiski green, matched to the Scan Profile Swapper and Pallet Tracker 1.2 */
+:root{--ink:#1E2E1E;--muted:#6C7E68;--bg:#F2F6EC;--panel:#fff;--line:#D4E2CC;--brand:#61AE5C;--brandHi:#388E3C;--deep:#247030;--pale:#E4F0D6;--fig:#E4E48A;--bad:#CE3640;--cs:46px;--hw:36px;--hh:30px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);font:15px/1.3 "Segoe UI",system-ui,Roboto,sans-serif}
+body{display:flex;flex-direction:column}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+
+/* header */
+.top{display:flex;align-items:center;gap:12px;padding:9px 14px;padding-top:max(9px,env(safe-area-inset-top));background:linear-gradient(90deg,#1E622A,var(--brand));border-bottom:2px solid var(--ink);flex-shrink:0}
+.brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.brand img{width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--deep);background:var(--pale)}
+.title{font-weight:800;font-size:18px;color:#fff;line-height:1.1;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.stats{font-size:12px;color:#DDF0D0;font-weight:600;white-space:nowrap}
+.search{position:relative;flex:0 1 270px;min-width:150px}
+.search input{width:100%;height:44px;border-radius:10px;border:2px solid var(--ink);padding:0 36px 0 12px;font-size:16px;background:#fff;color:var(--ink);outline:none;font-family:inherit}
+.search input:focus{box-shadow:0 0 0 3px var(--fig)}
+input[type=search]::-webkit-search-cancel-button{display:none}
+.qclear{position:absolute;right:6px;top:8px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;font-size:20px;line-height:1;display:none}
+.search.has .qclear{display:block}
+.results{position:absolute;left:0;right:0;top:50px;background:#fff;border:2px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--deep);z-index:40;max-height:60vh;overflow:auto}
+.res{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:#fff;text-align:left;font-size:15px}
+.res:last-child{border-bottom:0}
+.res b{font-weight:800}
+.res small{color:var(--muted);font-weight:700;white-space:nowrap}
+.res.none{color:var(--muted);cursor:default}
+.chips{display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none;min-width:0;padding:3px}
+.chips::-webkit-scrollbar{display:none}
+.chip{height:36px;padding:0 12px;border-radius:18px;border:2px solid var(--ink);background:var(--f);color:var(--k);font-weight:800;font-size:13px;white-space:nowrap;flex-shrink:0;transition:transform .1s,box-shadow .1s}
+.chip.on{box-shadow:0 0 0 3px var(--fig),2px 2px 0 var(--ink);transform:translateY(-1px)}
+.actions{display:flex;gap:8px;flex-shrink:0}
+.btn{height:44px;min-width:44px;padding:0 15px;border-radius:10px;border:2px solid var(--ink);background:#fff;font-weight:800;font-size:15px;box-shadow:3px 3px 0 var(--deep);transition:transform .08s,box-shadow .08s}
+.btn:active:not(:disabled){transform:translate(3px,3px);box-shadow:0 0 0 var(--deep)}
+.btn.go{background:var(--fig)}
+.btn.green{background:var(--brand)}
+.btn.soft{background:var(--pale)}
+.btn.bad{background:#FBE1E3;color:var(--bad)}
+.btn.bad.armed{background:var(--bad);color:#fff}
+.btn.icon{padding:0 10px;font-size:20px}
+.who{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{position:relative}
+.dot::after{content:"";position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:var(--bad);border:2px solid var(--ink)}
+
+.banner{background:var(--fig);border-bottom:2px solid var(--ink);padding:7px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700;flex-shrink:0}
+.banner .btn{height:36px;box-shadow:2px 2px 0 var(--deep)}
+
+/* layout */
+main{flex:1;display:flex;gap:12px;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));min-height:0}
+.panel{background:var(--panel);border:2px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--deep);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.wh{flex:1}
+.fr{width:390px;flex-shrink:0}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px 8px 14px;border-bottom:2px solid var(--ink);background:var(--pale);flex-shrink:0}
+.ph h2{margin:0;font-size:16px;font-weight:800}
+.ph span{font-size:12.5px;color:var(--muted);font-weight:700}
+.zoom{display:flex;gap:6px;align-items:center}
+.zoom .btn{height:36px;min-width:36px;padding:0 9px;font-size:17px;box-shadow:2px 2px 0 var(--deep)}
+
+/* warehouse map */
+.map{flex:1;overflow:auto;position:relative;touch-action:pan-x pan-y;overscroll-behavior:contain;background:#E9F0E2}
+.grid{display:grid;grid-template-columns:var(--hw) repeat(26,var(--cs));grid-template-rows:var(--hh) repeat(35,var(--cs));gap:2px;width:max-content;padding:0 6px 6px 0}
+.hd{position:sticky;background:var(--pale);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--deep);z-index:2;user-select:none}
+.hc{top:0;border-bottom:2px solid var(--line)}
+.hr{left:0;border-right:2px solid var(--line)}
+.corner{position:sticky;top:0;left:0;z-index:3;background:var(--pale)}
+.c{position:relative;background:#FAFCF7;border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .14s,box-shadow .14s,opacity .15s}
+.c.w{background:repeating-linear-gradient(45deg,#9A9A9A 0 5px,#8C8C8C 5px 10px);border-radius:2px}
+.c.p{background:var(--f);color:var(--k);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--k) 45%,transparent);cursor:grab}
+.c.p span{font-size:clamp(8px,calc(var(--cs) * .22),13px);font-weight:800;line-height:1.05;text-align:center;padding:0 2px;word-break:break-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.small .c.p span{display:none}
+.c.dim{opacity:.18}
+.c.hit{box-shadow:0 0 0 3px var(--fig),0 0 0 5px var(--ink);z-index:1}
+.c.t-ok{box-shadow:0 0 0 3px var(--brand),0 0 0 5px var(--ink);background:#DDF3D4;transform:scale(1.08);z-index:1}
+.c.t-bad{box-shadow:0 0 0 3px var(--bad);transform:scale(1.04);z-index:1}
+.c.moving,.card.moving{animation:pulse 1s ease-in-out infinite;z-index:1}
+@keyframes pulse{50%{box-shadow:0 0 0 4px var(--fig),0 0 0 7px var(--ink)}}
+.c.flash,.card.flash{animation:flash .45s ease-in-out 4;z-index:1}
+@keyframes flash{50%{box-shadow:0 0 0 4px #F59E0B,0 0 0 7px var(--ink);transform:scale(1.12)}}
+.lifted{opacity:.25!important}
+
+/* front board */
+.flist{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;touch-action:pan-y;overscroll-behavior:contain}
+.zone{border:2px solid var(--ink);border-radius:12px;background:#FAFCF7;transition:background .12s,box-shadow .12s,transform .12s;flex-shrink:0}
+.zone.t-ok{background:#DDF3D4;box-shadow:0 0 0 3px var(--brand);transform:scale(1.01)}
+.zh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 7px 7px 12px;border-bottom:2px dashed var(--line)}
+.zh b{font-size:15px;font-weight:800}
+.zh small{display:block;color:var(--muted);font-weight:700;font-size:12px}
+.zh .btn{height:34px;min-width:34px;padding:0 8px;font-size:18px;box-shadow:2px 2px 0 var(--deep)}
+.zb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px;min-height:74px}
+.empty{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;font-weight:600;padding:2px 4px}
+.empty img{height:62px;opacity:.85}
+.card{position:relative;border:2px solid var(--ink);border-radius:10px;background:var(--f);color:var(--k);padding:6px 9px;min-height:62px;display:flex;flex-direction:column;gap:1px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .15s,transform .15s,box-shadow .15s}
+.card b{font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card i{font-style:normal;font-size:12px;font-weight:700;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.dim{opacity:.18}
+.card.hit{box-shadow:0 0 0 3px var(--fig),0 0 0 5px var(--ink)}
+
+/* drag ghost */
+.ghost{position:fixed;left:0;top:0;z-index:80;pointer-events:none;width:156px;border:2px solid var(--ink);border-radius:12px;background:var(--f);color:var(--k);padding:7px 10px;box-shadow:6px 8px 0 rgba(36,112,48,.55),0 14px 30px rgba(0,0,0,.25);will-change:transform}
+.ghost b{display:block;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ghost i{font-style:normal;font-size:12px;font-weight:700}
+.ghost .to{position:absolute;right:-8px;top:-14px;background:var(--ink);color:#fff;font-size:12px;font-weight:800;border-radius:8px;padding:3px 8px;white-space:nowrap}
+.ghost .to.ok{background:var(--deep)}
+.ghost .to.bad{background:var(--bad)}
+.ghost.shake{animation:shake .3s}
+@keyframes shake{25%{margin-left:-8px}75%{margin-left:8px}}
+body.dragging,body.dragging *{cursor:grabbing!important}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(20,40,22,.45);z-index:60;opacity:0;transition:opacity .22s}
+.scrim.show{opacity:1}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);width:min(640px,100%);max-height:92vh;overflow:auto;background:var(--bg);border:2px solid var(--ink);border-bottom:0;border-radius:20px 20px 0 0;z-index:61;padding:16px 22px max(22px,env(safe-area-inset-bottom));transition:transform .28s cubic-bezier(.2,.9,.2,1)}
+.sheet.show{transform:translate(-50%,0)}
+.grab{width:46px;height:5px;border-radius:3px;background:var(--line);margin:-4px auto 12px}
+.sheet h3{margin:0 0 3px;font-size:21px}
+.meta{font-size:13.5px;color:var(--muted);margin:0 0 14px;font-weight:600}
+.field{margin-bottom:13px}
+.lbl{display:block;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.sect{font-size:12px;font-weight:800;color:var(--deep);text-transform:uppercase;letter-spacing:.6px;margin:20px 0 8px;padding-top:12px;border-top:2px dashed var(--line)}
+.sheet input[type=text],.sheet input[type=number],.sheet textarea{width:100%;border:2px solid var(--ink);border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit;outline:none;background:#fff;color:var(--ink)}
+.sheet input:focus,.sheet textarea:focus{box-shadow:0 0 0 3px var(--fig)}
+.sheet textarea{resize:none}
+.err{color:var(--bad);font-weight:700;font-size:13px;margin-top:6px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{height:42px;padding:0 14px;border-radius:21px;border:2px solid var(--ink);background:var(--f,#fff);color:var(--k,var(--ink));font-weight:800;font-size:14px}
+.opt.on{box-shadow:0 0 0 3px var(--fig),2px 2px 0 var(--ink)}
+.opt.plain{--f:#fff}
+.opt.plain.on{background:var(--ink);color:#fff}
+.stepper{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stepper button{height:46px;min-width:52px;border-radius:10px;border:2px solid var(--ink);background:#fff;font-size:17px;font-weight:800}
+.stepper button:active{background:var(--pale)}
+.sheet .stepper input{width:110px;text-align:center;font-weight:800}
+.row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.row .btn{flex:1}
+.sendto{display:flex;flex-wrap:wrap;gap:8px}
+.sendto .btn{height:40px;flex:1 1 auto;box-shadow:2px 2px 0 var(--deep);font-size:14px}
+.frow{display:flex;gap:8px;margin-bottom:8px}
+.frow input{flex:1}
+.frow .btn{box-shadow:2px 2px 0 var(--deep)}
+.hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.peek{display:flex;align-items:flex-end;gap:14px}
+.peek img{height:110px;margin-bottom:-6px}
+.hist{max-height:58vh;overflow:auto;margin:0 -4px}
+.hrow{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line);font-size:14px;width:100%;border-left:0;border-right:0;border-top:0;background:transparent;text-align:left}
+.hrow .ht{color:var(--muted);font-size:12.5px;font-weight:600}
+.hrow small{color:var(--muted);font-weight:600}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,170%);background:var(--ink);color:#fff;border:2px solid var(--ink);border-radius:12px;padding:7px 7px 7px 16px;min-height:50px;display:flex;gap:14px;align-items:center;z-index:90;font-weight:700;transition:transform .26s cubic-bezier(.2,.9,.2,1);box-shadow:4px 4px 0 var(--deep);max-width:92vw}
+.toast.show{transform:translate(-50%,0)}
+.toast.bad{background:var(--bad)}
+.toast button{background:var(--fig);color:var(--ink);border:2px solid var(--ink);border-radius:9px;height:36px;padding:0 15px;font-weight:800}
+
+@media (orientation:portrait){main{flex-direction:column}.fr{width:auto;height:38%}}
+@media (max-width:1100px){.stats{display:none}}
+@media (max-width:900px){.chips{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="art/logo.png" alt=""><div><div class="title">Pallet Tracker</div><div class="stats" id="stats"></div></div></div>
+  <div class="search" id="searchBox">
+    <input id="q" type="search" placeholder="Find a pallet or spot…" autocomplete="off" enterkeyhint="search" autocapitalize="characters">
+    <button class="qclear" id="qclear" aria-label="Clear search">×</button>
+    <div class="results" id="results" hidden></div>
+  </div>
+  <div class="chips" id="filters"></div>
+  <div class="actions">
+    <button class="btn who" id="whoBtn"></button>
+    <button class="btn icon" id="undoBtn" aria-label="Undo" title="Undo">↶</button>
+    <button class="btn icon" id="menuBtn" aria-label="Settings" title="Settings">⚙</button>
+    <button class="btn go" id="newBtn">＋ Pallet</button>
+  </div>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main>
+  <section class="panel wh">
+    <div class="ph"><div><h2>Warehouse</h2><span id="whCount"></span></div>
+      <div class="zoom"><button class="btn" id="zOut" aria-label="Zoom out">−</button><button class="btn" id="zFit">Fit</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div></div>
+    <div class="map" id="map"><div class="grid" id="grid"></div></div>
+  </section>
+  <section class="panel fr">
+    <div class="ph"><div><h2>Front</h2><span id="frCount"></span></div></div>
+    <div class="flist" id="flist"></div>
+  </section>
+</main>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+'use strict';
+const KEY = 'palletTracker.v2', PREF = 'palletTracker.prefs';
+const LETTERS = 26, NUMBERS = 35;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s == null ? '' : s).trim().toUpperCase();
+const keyOf = (id, type) => norm(id) + '|' + norm(type);
+const letter = i => String.fromCharCode(65 + i);
+const cellId = (l, n) => letter(l) + n;
+const parseCell = s => { const m = /^([A-Z])(\d{1,2})$/.exec(norm(s)); if (!m) return null; const l = m[1].charCodeAt(0) - 65, n = +m[2]; return n >= 1 && n <= NUMBERS ? { l, n } : null; };
+const fixedWall = (l, n) => l <= 13 && n <= 7;              // A1:N7, same as Pallet Tracker 1.2
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const z2 = n => String(n).padStart(2, '0');
+const now = () => { const d = new Date(); return `${d.getFullYear()}-${z2(d.getMonth() + 1)}-${z2(d.getDate())} ${z2(d.getHours())}:${z2(d.getMinutes())}:${z2(d.getSeconds())}`; };
+const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+// ------------------------------------------------------------------ data
+function defaults() {
+  return {
+    version: 2, user: '', lastType: 'Press', lastBackup: 0,
+    projects: [
+      { name: 'Alpha', fill: '#EADFC8', ink: '#6B5A2E' }, { name: 'Press', fill: '#C6E0B4', ink: '#375623' },
+      { name: 'Hubble', fill: '#BDD7EE', ink: '#1F4E79' }, { name: 'Egret', fill: '#FCE9A6', ink: '#7A5B00' }
+    ],
+    statuses: ['Indexed', 'Cut', 'Scanned', 'Audited', 'Ready for Disposal'],
+    fronts: ['Post-Index', 'Post-Cut', 'Post Scan', 'QC'],
+    walls: [], pallets: {}, history: []
+  };
+}
+function normalize(s) {
+  const d = defaults();
+  for (const k of Object.keys(d)) if (s[k] == null) s[k] = d[k];
+  if (!s.fronts.length) s.fronts = d.fronts.slice();
+  for (const p of Object.values(s.pallets)) {
+    if (p.area === 'Warehouse' && !parseCell(p.cell)) { p.area = 'Front'; p.cell = ''; p.front = s.fronts[0]; }
+    if (p.area === 'Front' && !s.fronts.includes(p.front)) s.fronts.push(p.front || s.fronts[0]);
+  }
+  return s;
+}
+let S;
+try { const raw = JSON.parse(localStorage.getItem(KEY)); S = raw && raw.version === 2 ? normalize(raw) : defaults(); } catch (e) { S = defaults(); }
+let prefs = { cs: 46 };
+try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF)) || {}); } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
+let saveFailed = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; }
+  catch (e) { if (!saveFailed) toast('Could not save on this tablet', false, true); saveFailed = true; }
+}
+
+const style = t => S.projects.find(p => norm(p.name) === norm(t)) || { name: t, fill: '#E1E1E1', ink: '#1E2E1E' };
+const colorVars = t => { const s = style(t); return `--f:${esc(s.fill)};--k:${esc(s.ink)}`; };
+const locText = p => p.area === 'Warehouse' ? p.cell : p.front;
+let WALL = new Set(), CELLS = {};
+function index() {
+  WALL = new Set(S.walls);
+  CELLS = {};
+  for (const [k, p] of Object.entries(S.pallets)) if (p.area === 'Warehouse') CELLS[p.cell] = k;
+}
+const isWall = id => { const c = parseCell(id); return !!c && (fixedWall(c.l, c.n) || WALL.has(id)); };
+function addHist(p, fromArea, fromLoc, toArea, toLoc, note) {
+  S.history.unshift({ ts: now(), id: p.id, type: p.type, fromArea: fromArea || '', fromLoc: fromLoc || '', toArea: toArea || '', toLoc: toLoc || '', by: S.user || 'Tablet', note: note || '' });
+  if (S.history.length > 5000) S.history.length = 5000;
+}
+// "O12, P12-T12, Q3-Q6" -> cell ids
+function expandCells(text) {
+  const out = new Set(), bad = [];
+  for (const tok of String(text).toUpperCase().split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^([A-Z])(\d{1,2})(?:-([A-Z])(\d{1,2}))?$/.exec(tok);
+    const a = m && parseCell(m[1] + m[2]), b = m && m[3] ? parseCell(m[3] + m[4]) : a;
+    if (!a || !b || (a.l !== b.l && a.n !== b.n)) { bad.push(tok); continue; }
+    for (let l = Math.min(a.l, b.l); l <= Math.max(a.l, b.l); l++)
+      for (let n = Math.min(a.n, b.n); n <= Math.max(a.n, b.n); n++) out.add(cellId(l, n));
+  }
+  return { cells: [...out], bad };
+}
+
+// ------------------------------------------------------------------ undo / toast
+let undoStack = [], landing = null;
+function commit(msg, fn) {
+  const before = JSON.stringify(S);
+  fn(); save();
+  undoStack.push(before); if (undoStack.length > 40) undoStack.shift();
+  render();
+  if (msg) toast(msg, true);
+}
+function undo() {
+  const b = undoStack.pop();
+  if (!b) return toast('Nothing to undo');
+  S = JSON.parse(b); save(); UI.moving = null; render(); toast('Undone'); buzz(8);
+}
+let toastTimer;
+function toast(msg, withUndo, bad) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${withUndo ? '<button data-act="undo">Undo</button>' : ''}`;
+  t.classList.toggle('bad', !!bad);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), withUndo ? 4500 : 2600);
+}
+
+// ------------------------------------------------------------------ render
+const UI = { q: '', proj: null, moving: null };
+const filterOn = () => !!(UI.q.trim() || UI.proj);
+function matches(p) {
+  if (UI.proj && norm(p.type) !== norm(UI.proj)) return false;
+  const q = norm(UI.q);
+  if (!q) return true;
+  return norm(p.id).includes(q) || norm(locText(p)) === q;
+}
+function marks(k, p) {
+  let c = '';
+  if (filterOn()) c += matches(p) ? ' hit' : ' dim';
+  if (UI.moving === k) c += ' moving';
+  return c;
+}
+function renderMap() {
+  const h = ['<div class="corner"></div>'];
+  for (let l = 0; l < LETTERS; l++) h.push(`<div class="hd hc">${letter(l)}</div>`);
+  for (let n = 1; n <= NUMBERS; n++) {
+    h.push(`<div class="hd hr">${n}</div>`);
+    for (let l = 0; l < LETTERS; l++) {
+      const id = cellId(l, n), k = CELLS[id];
+      if (fixedWall(l, n) || WALL.has(id)) h.push(`<div class="c w" data-cell="${id}"></div>`);
+      else if (k) { const p = S.pallets[k]; h.push(`<div class="c p${marks(k, p)}" data-cell="${id}" data-key="${esc(k)}" style="${colorVars(p.type)}"><span>${esc(p.id)}</span></div>`); }
+      else h.push(`<div class="c" data-cell="${id}"></div>`);
+    }
+  }
+  $('#grid').innerHTML = h.join('');
+}
+const emptyArt = name => { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `art/e${h % 6 + 1}.png`; };
+function cardHTML(k, p) {
+  return `<div class="card${marks(k, p)}" data-key="${esc(k)}" style="${colorVars(p.type)}"><b>${esc(p.id)}</b><i>${esc(p.type)} · ${esc(p.status || 'No status')}</i><i>${(+p.books || 0).toLocaleString()} books</i></div>`;
+}
+function renderFront() {
+  const by = {};
+  for (const f of S.fronts) by[f] = [];
+  for (const [k, p] of Object.entries(S.pallets)) if (p.area === 'Front') (by[p.front] = by[p.front] || []).push([k, p]);
+  $('#flist').innerHTML = S.fronts.map(f => {
+    const list = (by[f] || []).sort((a, b) => natural(a[1].id, b[1].id));
+    const books = list.reduce((s, [, p]) => s + (+p.books || 0), 0);
+    return `<div class="zone" data-front="${esc(f)}"><div class="zh"><div><b>${esc(f)}</b><small>${list.length} pallet${list.length === 1 ? '' : 's'} · ${books.toLocaleString()} books</small></div>` +
+      `<button class="btn" data-add="${esc(f)}" aria-label="Add a pallet to ${esc(f)}">＋</button></div>` +
+      `<div class="zb">${list.length ? list.map(([k, p]) => cardHTML(k, p)).join('') : `<div class="empty"><img src="${emptyArt(f)}" alt="">Drag pallets here</div>`}</div></div>`;
+  }).join('');
+}
+function render() {
+  index();
+  const ps = Object.values(S.pallets);
+  const inWh = ps.filter(p => p.area === 'Warehouse').length, up = ps.length - inWh;
+  $('#stats').textContent = `${inWh} in warehouse · ${up} up front`;
+  $('#whCount').textContent = `${inWh} pallet${inWh === 1 ? '' : 's'}`;
+  $('#frCount').textContent = `${up} pallet${up === 1 ? '' : 's'}`;
+  renderMap(); renderFront();
+  $('#filters').innerHTML = S.projects.map(p => `<button class="chip${UI.proj === p.name ? ' on' : ''}" data-proj="${esc(p.name)}" style="--f:${esc(p.fill)};--k:${esc(p.ink)}">${esc(p.name)}</button>`).join('');
+  $('#whoBtn').textContent = S.user ? S.user : 'Who are you?';
+  $('#undoBtn').disabled = !undoStack.length;
+  $('#menuBtn').classList.toggle('dot', ps.length > 0 && Date.now() - (S.lastBackup || 0) > 7 * 864e5);
+  const b = $('#banner'), mv = UI.moving && S.pallets[UI.moving];
+  if (mv) { b.hidden = false; b.innerHTML = `<span>Tap an empty spot or a Front area for <b>${esc(mv.id)}</b></span><button class="btn" data-act="cancelmove">Cancel</button>`; }
+  else { UI.moving = null; b.hidden = true; }
+  if (landing) { const k = landing; landing = null; requestAnimationFrame(() => flash(k, false)); }
+}
+const elFor = k => document.querySelector(`[data-key="${CSS.escape(k)}"]`);
+function flash(k, scroll) {
+  const el = elFor(k); if (!el) return;
+  if (scroll) {
+    if (el.classList.contains('c')) {
+      const m = $('#map'), r = el.getBoundingClientRect(), mr = m.getBoundingClientRect();
+      m.scrollBy({ left: r.left - mr.left - mr.width / 2 + r.width / 2, top: r.top - mr.top - mr.height / 2 + r.height / 2, behavior: 'smooth' });
+    } else el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1900);
+}
+
+// ------------------------------------------------------------------ zoom
+const map = $('#map'), grid = $('#grid');
+function applyZoom() { grid.style.setProperty('--cs', prefs.cs + 'px'); grid.classList.toggle('small', prefs.cs < 34); }
+function setZoom(cs, cx, cy) {
+  cs = Math.max(14, Math.min(84, cs));
+  const r = map.getBoundingClientRect();
+  if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+  const px = cx - r.left, py = cy - r.top, step = prefs.cs + 2, ns = cs + 2;
+  const gx = (map.scrollLeft + px - 38) / step, gy = (map.scrollTop + py - 32) / step;
+  prefs.cs = cs; applyZoom();
+  map.scrollLeft = gx * ns + 38 - px; map.scrollTop = gy * ns + 32 - py;
+  savePrefs();
+}
+$('#zIn').addEventListener('click', () => setZoom(prefs.cs * 1.25));
+$('#zOut').addEventListener('click', () => setZoom(prefs.cs / 1.25));
+$('#zFit').addEventListener('click', () => {
+  const r = map.getBoundingClientRect();
+  setZoom(Math.floor(Math.min((r.width - 46) / LETTERS, (r.height - 40) / NUMBERS) - 2));
+  map.scrollTo({ left: 0, top: 0 });
+});
+map.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(prefs.cs * (e.deltaY < 0 ? 1.1 : 0.9), e.clientX, e.clientY); } }, { passive: false });
+let pinch = null;
+const tdist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+map.addEventListener('touchstart', e => {
+  if (e.touches.length === 2 && !(drag && drag.mode === 'drag')) {
+    if (drag) { clearTimeout(drag.timer); drag = null; }
+    pinch = { d0: tdist(e.touches), cs0: prefs.cs };
+  }
+}, { passive: true });
+map.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  setZoom(pinch.cs0 * tdist(e.touches) / pinch.d0, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+}, { passive: false });
+map.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+
+// ------------------------------------------------------------------ drag & drop
+// Finger: press and hold ~0.2s to pick up (a quick swipe scrolls). Mouse: just drag.
+let drag = null, suppressClickUntil = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0 || drag || pinch) return;
+  const el = e.target.closest('#map [data-key], #flist [data-key]');
+  if (!el) return;
+  drag = { key: el.dataset.key, el, pid: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, mode: 'pending', target: null, verdict: null };
+  if (!drag.mouse) drag.timer = setTimeout(() => { if (drag && drag.mode === 'pending') startDrag(); }, 190);
+});
+window.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.mode === 'pending') {
+    const d = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
+    if (drag.mouse && d > 5) startDrag();
+    else if (!drag.mouse && d > 10) { clearTimeout(drag.timer); drag = null; }   // it's a scroll
+    return;
+  }
+  moveDrag();
+}, { passive: true });
+window.addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  clearTimeout(drag.timer);
+  if (drag.mode === 'pending') { drag = null; return; }   // plain tap: the click handler opens it
+  dropDrag();
+});
+window.addEventListener('pointercancel', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  clearTimeout(drag.timer);
+  if (drag.mode === 'drag') { drag.target = null; dropDrag(); } else drag = null;
+});
+// once a pallet is picked up, the finger moves the pallet instead of scrolling
+document.addEventListener('touchmove', e => { if (drag && drag.mode === 'drag' && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (e.target.closest('#map,#flist')) e.preventDefault(); });
+
+function startDrag() {
+  const d = drag, p = S.pallets[d.key];
+  if (!p) { drag = null; return; }
+  d.mode = 'drag';
+  if (UI.moving) { UI.moving = null; $('#banner').hidden = true; document.querySelectorAll('.moving').forEach(x => x.classList.remove('moving')); }
+  const g = document.createElement('div');
+  g.className = 'ghost';
+  g.setAttribute('style', colorVars(p.type));
+  g.innerHTML = `<span class="to">${esc(locText(p))}</span><b>${esc(p.id)}</b><i>${esc(p.type)} · ${(+p.books || 0).toLocaleString()} books</i>`;
+  document.body.appendChild(g);
+  d.ghost = g; d.badge = g.firstChild;
+  d.el.classList.add('lifted');
+  document.body.classList.add('dragging');
+  buzz(14);
+  moveDrag();
+  d.raf = requestAnimationFrame(autoScroll);
+}
+function placeGhost() {
+  const d = drag;
+  // sit above the finger so it stays visible
+  d.gx = d.x - 78; d.gy = d.y - (d.mouse ? -14 : 84);
+  d.ghost.style.transform = `translate3d(${d.gx}px,${d.gy}px,0) rotate(-2deg)`;
+}
+function moveDrag() { placeGhost(); findTarget(); }
+function findTarget() {
+  const d = drag, p = S.pallets[d.key];
+  const el = document.elementFromPoint(d.x, d.y);
+  const t = el && (el.closest('#map [data-cell]') || el.closest('#flist [data-front]'));
+  let verdict = null, label = locText(p);
+  if (t && t.dataset.cell) {
+    const id = t.dataset.cell, occ = CELLS[id];
+    if (isWall(id)) { verdict = 'bad'; label = id + ' · wall'; }
+    else if (occ && occ !== d.key) { verdict = 'bad'; label = id + ' · taken'; }
+    else if (p.area === 'Warehouse' && p.cell === id) verdict = 'same';
+    else { verdict = 'ok'; label = '→ ' + id; }
+  } else if (t) {
+    const f = t.dataset.front;
+    if (p.area === 'Front' && p.front === f) verdict = 'same';
+    else { verdict = 'ok'; label = '→ ' + f; }
+  }
+  if (t !== d.target) {
+    if (d.target) d.target.classList.remove('t-ok', 't-bad');
+    if (t && verdict !== 'same') { t.classList.add(verdict === 'ok' ? 't-ok' : 't-bad'); if (verdict === 'ok') buzz(5); }
+    d.target = t;
+  }
+  d.verdict = verdict;
+  d.badge.textContent = label;
+  d.badge.className = 'to' + (verdict === 'ok' ? ' ok' : verdict === 'bad' ? ' bad' : '');
+}
+function edgeScroll(box, d) {
+  const r = box.getBoundingClientRect(), E = 60;
+  if (d.x < r.left || d.x > r.right || d.y < r.top || d.y > r.bottom) { if (d.edge) d.edge[box.id] = 0; return false; }
+  const sp = v => Math.round(Math.max(0, E - v) / E * 22);
+  const dx = sp(d.x - r.left) ? -sp(d.x - r.left) : sp(r.right - d.x);
+  const dy = sp(d.y - r.top) ? -sp(d.y - r.top) : sp(r.bottom - d.y);
+  // only scroll once the finger has rested near the edge, so passing through doesn't shove the map
+  d.edge = d.edge || {};
+  if (!dx && !dy) { d.edge[box.id] = 0; return false; }
+  if (!d.edge[box.id]) { d.edge[box.id] = performance.now(); return false; }
+  if (performance.now() - d.edge[box.id] < 280) return false;
+  const bl = box.scrollLeft, bt = box.scrollTop;
+  box.scrollLeft += dx; box.scrollTop += dy;
+  return box.scrollLeft !== bl || box.scrollTop !== bt;
+}
+function autoScroll() {
+  const d = drag;
+  if (!d || d.mode !== 'drag') return;
+  if (edgeScroll(map, d) || edgeScroll($('#flist'), d)) findTarget();
+  d.raf = requestAnimationFrame(autoScroll);
+}
+function endDragUI(d) {
+  cancelAnimationFrame(d.raf);
+  document.body.classList.remove('dragging');
+  if (d.target) d.target.classList.remove('t-ok', 't-bad');
+  suppressClickUntil = Date.now() + 450;
+}
+function flyGhost(d, r, cb) {
+  const g = d.ghost;
+  g.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s';
+  const s = Math.min(1, Math.max(.35, r.width / 156));
+  g.style.transform = `translate3d(${r.left + r.width / 2 - 78}px,${r.top + r.height / 2 - g.offsetHeight / 2}px,0) scale(${s})`;
+  g.style.opacity = s < .6 ? '0.3' : '1';
+  setTimeout(cb, 200);
+}
+function dropDrag() {
+  const d = drag; drag = null;
+  endDragUI(d);
+  const back = () => flyGhost(d, d.el.getBoundingClientRect(), () => { d.ghost.remove(); d.el.classList.remove('lifted'); });
+  if (!d.target || d.verdict === 'same') return back();
+  if (d.verdict === 'bad') {
+    d.ghost.classList.add('shake'); buzz([30, 40, 30]);
+    toast(d.badge.textContent.includes('wall') ? `${d.target.dataset.cell} is part of the wall` : `${d.target.dataset.cell} is taken, pick an empty spot`, false, true);
+    return setTimeout(back, 260);
+  }
+  const dest = d.target.dataset.cell ? { area: 'Warehouse', cell: d.target.dataset.cell } : { area: 'Front', front: d.target.dataset.front };
+  const tr = d.target.dataset.cell ? d.target.getBoundingClientRect() : d.target.querySelector('.zb').getBoundingClientRect();
+  flyGhost(d, tr, () => { d.ghost.remove(); movePallet(d.key, dest); buzz(16); });
+}
+function movePallet(k, dest) {
+  const p = S.pallets[k]; if (!p) return;
+  const fromArea = p.area, fromLoc = locText(p);
+  const toLoc = dest.area === 'Warehouse' ? dest.cell : dest.front;
+  if (fromArea === dest.area && fromLoc === toLoc) { render(); return; }
+  landing = k;
+  commit(`${p.id} → ${toLoc}`, () => {
+    p.area = dest.area; p.cell = dest.cell || ''; p.front = dest.front || '';
+    p.moved = now(); p.by = S.user || 'Tablet';
+    addHist(p, fromArea, fromLoc, dest.area, toLoc, '');
+  });
+}
+
+// ------------------------------------------------------------------ taps
+const blocked = () => Date.now() < suppressClickUntil;
+map.addEventListener('click', e => {
+  if (blocked()) return;
+  const c = e.target.closest('[data-cell]'); if (!c) return;
+  const id = c.dataset.cell, k = c.dataset.key;
+  if (UI.moving) {
+    if (k === UI.moving) { UI.moving = null; return render(); }
+    if (isWall(id)) return toast(`${id} is part of the wall`, false, true);
+    if (k) return toast(`${id} is taken, pick an empty spot`, false, true);
+    const m = UI.moving; UI.moving = null; return movePallet(m, { area: 'Warehouse', cell: id });
+  }
+  if (k) return openPallet(k);
+  if (isWall(id)) return toast(`${id} is part of the warehouse wall`);
+  openPallet(null, { area: 'Warehouse', cell: id });
+});
+$('#flist').addEventListener('click', e => {
+  if (blocked()) return;
+  const add = e.target.closest('[data-add]');
+  if (add) { if (UI.moving) { const m = UI.moving; UI.moving = null; return movePallet(m, { area: 'Front', front: add.dataset.add }); } return openPallet(null, { area: 'Front', front: add.dataset.add }); }
+  const card = e.target.closest('[data-key]'), zone = e.target.closest('[data-front]');
+  if (UI.moving && zone) {
+    const m = UI.moving; UI.moving = null;
+    if (card && card.dataset.key === m) return render();
+    return movePallet(m, { area: 'Front', front: zone.dataset.front });
+  }
+  if (card) openPallet(card.dataset.key);
+});
+
+// ------------------------------------------------------------------ sheets
+let sheetOpenedAt = 0;
+function openSheet(html, mount) {
+  const sh = $('#sheet'), sc = $('#scrim');
+  sh.innerHTML = '<div class="grab"></div>' + html;
+  sh.hidden = false; sc.hidden = false; sh.scrollTop = 0; sheetOpenedAt = Date.now();
+  void sh.offsetWidth;
+  sh.classList.add('show'); sc.classList.add('show');
+  if (mount) mount(sh);
+}
+function closeSheet() {
+  const sh = $('#sheet'), sc = $('#scrim');
+  if (document.activeElement) document.activeElement.blur();
+  sh.classList.remove('show'); sc.classList.remove('show');
+  setTimeout(() => { if (!sh.classList.contains('show')) { sh.hidden = true; sc.hidden = true; sh.innerHTML = ''; } }, 290);
+}
+$('#scrim').addEventListener('click', () => { if (Date.now() - sheetOpenedAt > 450) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); $('#results').hidden = true; } });
+function arm(btn, text, fn) {
+  btn.addEventListener('click', () => {
+    if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = text; buzz(10); return; }
+    fn();
+  });
+}
+function optGroup(sh, sel, onPick) {
+  sh.querySelector(sel).addEventListener('click', e => {
+    const b = e.target.closest('.opt'); if (!b) return;
+    sh.querySelectorAll(sel + ' .opt').forEach(x => x.classList.toggle('on', x === b));
+    onPick(b.dataset.v);
+  });
+}
+
+function openPallet(k, preset) {
+  const p = k ? S.pallets[k] : null, isNew = !p;
+  let type = p ? p.type : (UI.proj || S.lastType || S.projects[0].name);
+  let status = p ? p.status : '';
+  const where = isNew ? (preset.area === 'Warehouse' ? `New pallet at <b>${esc(preset.cell)}</b>` : `New pallet in <b>${esc(preset.front)}</b>`)
+    : `At <b>${esc(locText(p))}</b>${p.moved ? ' · moved ' + esc(p.moved.slice(0, 16)) + (p.by ? ' by ' + esc(p.by) : '') : ''}`;
+  openSheet(`<h3>${isNew ? 'Add pallet' : esc(p.id)}</h3><div class="meta">${where}</div>
+    <div class="field"><span class="lbl">Pallet ID</span><input type="text" id="f-id" value="${esc(p ? p.id : '')}" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Pallet ID"><div class="err" id="f-err" hidden></div></div>
+    <div class="field"><span class="lbl">Project</span><div class="opts" id="f-type">${S.projects.map(x => `<button type="button" class="opt${norm(x.name) === norm(type) ? ' on' : ''}" data-v="${esc(x.name)}" style="--f:${esc(x.fill)};--k:${esc(x.ink)}">${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">Status</span><div class="opts" id="f-status"><button type="button" class="opt plain${!status ? ' on' : ''}" data-v="">None</button>${S.statuses.map(x => `<button type="button" class="opt plain${x === status ? ' on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">Books</span><div class="stepper"><button type="button" data-step="-10">−10</button><button type="button" data-step="-1">−1</button><input type="number" id="f-books" inputmode="numeric" min="0" value="${p ? (+p.books || 0) : 0}"><button type="button" data-step="1">+1</button><button type="button" data-step="10">+10</button></div></div>
+    <div class="field"><span class="lbl">Notes</span><textarea id="f-notes" rows="2" maxlength="400">${esc(p ? p.notes : '')}</textarea></div>
+    <div class="row"><button class="btn go" id="f-save">${isNew ? 'Add pallet' : 'Save changes'}</button></div>
+    ${isNew ? '' : `<div class="sect">Move</div><div class="sendto">${S.fronts.filter(f => !(p.area === 'Front' && p.front === f)).map(f => `<button class="btn soft" data-send="${esc(f)}">${esc(f)}</button>`).join('')}<button class="btn green" id="f-move">Pick a spot…</button></div>
+      <div class="row"><button class="btn bad" id="f-del">Delete pallet</button></div>`}`,
+    sh => {
+      optGroup(sh, '#f-type', v => type = v);
+      optGroup(sh, '#f-status', v => status = v);
+      const bx = sh.querySelector('#f-books');
+      sh.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { bx.value = Math.max(0, (parseInt(bx.value, 10) || 0) + (+b.dataset.step)); buzz(5); }));
+      const idIn = sh.querySelector('#f-id'), err = sh.querySelector('#f-err');
+      if (isNew) setTimeout(() => idIn.focus(), 300);
+      sh.querySelector('#f-save').addEventListener('click', () => {
+        const id = idIn.value.trim(), nk = keyOf(id, type);
+        if (!id) { err.hidden = false; err.textContent = 'Type the pallet ID.'; return idIn.focus(); }
+        if (nk !== k && S.pallets[nk]) { err.hidden = false; err.textContent = `${id} / ${type} is already at ${locText(S.pallets[nk])}.`; return; }
+        const books = Math.max(0, parseInt(bx.value, 10) || 0), notes = sh.querySelector('#f-notes').value.trim();
+        closeSheet();
+        if (isNew) {
+          if (preset.area === 'Warehouse' && (CELLS[preset.cell] || isWall(preset.cell))) return toast(`${preset.cell} is no longer free`, false, true);
+          landing = nk;
+          commit(`Added ${id} at ${preset.area === 'Warehouse' ? preset.cell : preset.front}`, () => {
+            S.lastType = type;
+            S.pallets[nk] = { id, type, area: preset.area, cell: preset.cell || '', front: preset.front || '', status, books, notes, moved: now(), by: S.user || 'Tablet' };
+            addHist(S.pallets[nk], '', '', preset.area, preset.area === 'Warehouse' ? preset.cell : preset.front, 'Added');
+          });
+        } else {
+          const ch = [];
+          if (p.id !== id) ch.push(`ID ${p.id} → ${id}`);
+          if (p.type !== type) ch.push(`Project ${p.type} → ${type}`);
+          if (p.status !== status) ch.push(`Status ${p.status || 'none'} → ${status || 'none'}`);
+          if ((+p.books || 0) !== books) ch.push(`Books ${(+p.books || 0).toLocaleString()} → ${books.toLocaleString()}`);
+          if ((p.notes || '') !== notes) ch.push('Notes');
+          if (!ch.length) return;
+          landing = nk;
+          commit(`Saved ${id}`, () => {
+            const q = S.pallets[k]; if (!q) return;
+            delete S.pallets[k];
+            Object.assign(q, { id, type, status, books, notes });
+            S.pallets[nk] = q;
+            addHist(q, q.area, locText(q), q.area, locText(q), 'Edited: ' + ch.join('; '));
+          });
+        }
+      });
+      if (!isNew) {
+        sh.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => { closeSheet(); movePallet(k, { area: 'Front', front: b.dataset.send }); }));
+        sh.querySelector('#f-move').addEventListener('click', () => { closeSheet(); UI.moving = k; render(); flash(k, true); });
+        arm(sh.querySelector('#f-del'), 'Tap again to delete', () => {
+          closeSheet();
+          commit(`Deleted ${p.id}`, () => { const q = S.pallets[k]; if (!q) return; addHist(q, q.area, locText(q), '', '', 'Deleted'); delete S.pallets[k]; });
+        });
+      }
+    });
+}
+
+function knownNames() {
+  const m = new Map();
+  for (const h of S.history) { const n = (h.by || '').trim(); if (n && !/^(tablet|unknown|n\/a|na|\?)$/i.test(n) && !m.has(norm(n))) m.set(norm(n), n); if (m.size > 20) break; }
+  return [...m.values()];
+}
+function openWho(reason) {
+  const names = knownNames().filter(n => norm(n) !== norm(S.user));
+  openSheet(`<div class="peek"><img src="art/peek.png" alt=""><div><h3>${reason ? 'Still you?' : 'Who’s using the tablet?'}</h3><div class="meta">Every move is saved under this name.</div></div></div>
+    <div class="field"><input type="text" id="w-name" value="${esc(S.user)}" maxlength="30" placeholder="Your name" autocomplete="off"></div>
+    ${names.length ? `<div class="opts" id="w-known">${names.map(n => `<button type="button" class="opt plain" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+    <div class="row"><button class="btn go" id="w-ok">That’s me</button></div>`,
+    sh => {
+      const inp = sh.querySelector('#w-name');
+      const done = n => { n = n.trim(); if (n.length < 2) { inp.focus(); return; } S.user = n; save(); closeSheet(); render(); toast(`Hi ${n}`); };
+      const kn = sh.querySelector('#w-known'); if (kn) kn.addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) done(b.dataset.v); });
+      sh.querySelector('#w-ok').addEventListener('click', () => done(inp.value));
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(inp.value); });
+    });
+}
+
+// ------------------------------------------------------------------ settings, files
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+const stamp = () => now().slice(0, 16).replace(/[: ]/g, m => m === ' ' ? '_' : '');
+const csv = rows => rows.map(r => r.map(v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+
+function openSettings() {
+  openSheet(`<h3>Settings</h3><div class="meta">Front areas, walls, projects and your data.</div>
+    <div class="sect" style="border:0;padding:0;margin-top:6px">Front areas</div>
+    <div id="s-fronts">${S.fronts.map(f => `<div class="frow" data-orig="${esc(f)}"><input type="text" value="${esc(f)}" maxlength="30"><button class="btn bad" data-rm>✕</button></div>`).join('')}</div>
+    <button class="btn soft" id="s-addf">＋ Add area</button>
+    <div class="sect">Warehouse walls</div>
+    <div class="hint" style="margin:0 0 8px">A1–N7 is always wall. Add any other wall spots here, e.g. <b>O12, P20-T20</b>.</div>
+    <textarea id="s-walls" rows="2">${esc(S.walls.slice().sort(natural).join(', '))}</textarea>
+    <div class="sect">Projects</div>
+    <div class="hint" style="margin:0 0 8px">One per line: <b>Name : cell colour : text colour</b></div>
+    <textarea id="s-proj" rows="4">${esc(S.projects.map(p => `${p.name} : ${p.fill} : ${p.ink}`).join('\n'))}</textarea>
+    <div class="field" style="margin-top:12px"><span class="lbl">Statuses (comma separated, in order)</span><input type="text" id="s-stat" value="${esc(S.statuses.join(', '))}"></div>
+    <div class="err" id="s-err" hidden></div>
+    <div class="row"><button class="btn go" id="s-save">Save settings</button></div>
+    <div class="sect">Data</div>
+    <div class="row"><button class="btn soft" id="s-hist">History</button><button class="btn soft" id="s-csv">Pallets CSV</button><button class="btn soft" id="s-hcsv">History CSV</button></div>
+    <div class="row"><button class="btn green" id="s-backup">Save backup</button><button class="btn soft" id="s-open">Import / restore…</button></div>
+    <div class="row"><button class="btn soft" id="s-pc">Export for PC tracker</button></div>
+    <input type="file" id="s-file" accept=".json,application/json,text/plain" hidden>
+    <p class="hint">Import takes a tablet backup or the PC tracker’s <b>PalletTrackerData.json</b> and replaces what’s on the tablet (Undo still works). Last backup: ${S.lastBackup ? new Date(S.lastBackup).toLocaleString() : 'never'}.</p>
+    <div class="row"><button class="btn bad" id="s-reset">Clear all pallets</button></div>`,
+    sh => {
+      const list = sh.querySelector('#s-fronts');
+      list.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b && list.children.length > 1) b.parentElement.remove(); });
+      sh.querySelector('#s-addf').addEventListener('click', () => {
+        list.insertAdjacentHTML('beforeend', '<div class="frow" data-orig=""><input type="text" maxlength="30" placeholder="Area name"><button class="btn bad" data-rm>✕</button></div>');
+        list.lastElementChild.querySelector('input').focus();
+      });
+      sh.querySelector('#s-save').addEventListener('click', () => {
+        const err = sh.querySelector('#s-err'); err.hidden = true;
+        const rows = [...list.children].map(r => ({ orig: r.dataset.orig, name: r.querySelector('input').value.trim() })).filter(r => r.name);
+        const names = rows.map(r => r.name);
+        if (!names.length) { err.hidden = false; err.textContent = 'Keep at least one front area.'; return; }
+        if (new Set(names.map(norm)).size !== names.length) { err.hidden = false; err.textContent = 'Two front areas have the same name.'; return; }
+        const w = expandCells(sh.querySelector('#s-walls').value);
+        if (w.bad.length) { err.hidden = false; err.textContent = 'Not a spot: ' + w.bad.join(', '); return; }
+        const blockedBy = w.cells.filter(c => CELLS[c]);
+        if (blockedBy.length) { err.hidden = false; err.textContent = 'Move the pallets off these spots first: ' + blockedBy.join(', '); return; }
+        const projects = sh.querySelector('#s-proj').value.split('\n').map(l => l.split(':').map(x => x.trim())).filter(b => b[0])
+          .map(b => ({ name: b[0], fill: /^#[0-9a-f]{3,8}$/i.test(b[1] || '') ? b[1] : '#E1E1E1', ink: /^#[0-9a-f]{3,8}$/i.test(b[2] || '') ? b[2] : '#1E2E1E' }));
+        const statuses = sh.querySelector('#s-stat').value.split(',').map(x => x.trim()).filter(Boolean);
+        closeSheet();
+        let moved = 0;
+        commit('Settings saved', () => {
+          const rename = {};
+          for (const r of rows) if (r.orig) rename[r.orig] = r.name;
+          for (const p of Object.values(S.pallets)) if (p.area === 'Front') {
+            const to = rename[p.front] || names[0];
+            if (to !== p.front) { if (!rename[p.front]) { addHist(p, 'Front', p.front, 'Front', to, 'Area removed'); moved++; } p.front = to; }
+          }
+          S.fronts = names;
+          S.walls = w.cells.filter(c => { const x = parseCell(c); return !fixedWall(x.l, x.n); });
+          if (projects.length) S.projects = projects;
+          if (statuses.length) S.statuses = statuses;
+        });
+        if (moved) toast(`Settings saved · ${moved} pallet${moved === 1 ? '' : 's'} moved to ${names[0]}`, true);
+      });
+      sh.querySelector('#s-hist').addEventListener('click', () => openHistory(''));
+      sh.querySelector('#s-csv').addEventListener('click', () => {
+        const rows = [['PalletId', 'Project', 'Area', 'Location', 'Status', 'Books', 'Notes', 'LastMoved', 'LastMovedBy']];
+        Object.values(S.pallets).sort((a, b) => natural(a.id, b.id)).forEach(p => rows.push([p.id, p.type, p.area, locText(p), p.status, +p.books || 0, p.notes, p.moved, p.by]));
+        download(`pallets_${stamp()}.csv`, csv(rows), 'text/csv'); toast('Saved to Downloads');
+      });
+      sh.querySelector('#s-hcsv').addEventListener('click', () => {
+        const rows = [['Timestamp', 'PalletId', 'Project', 'From', 'To', 'MovedBy', 'Note']];
+        S.history.forEach(h => rows.push([h.ts, h.id, h.type, [h.fromArea, h.fromLoc].filter(Boolean).join(' '), [h.toArea, h.toLoc].filter(Boolean).join(' '), h.by, h.note]));
+        download(`pallet-history_${stamp()}.csv`, csv(rows), 'text/csv'); toast('Saved to Downloads');
+      });
+      sh.querySelector('#s-backup').addEventListener('click', () => {
+        S.lastBackup = Date.now(); save();
+        download(`pallet-tracker-backup_${stamp()}.json`, JSON.stringify(S), 'application/json');
+        render(); toast('Backup saved to Downloads');
+      });
+      sh.querySelector('#s-pc').addEventListener('click', () => { download('PalletTrackerData.json', toPC(), 'application/json'); toast('Saved to Downloads'); });
+      const file = sh.querySelector('#s-file');
+      sh.querySelector('#s-open').addEventListener('click', () => file.click());
+      file.addEventListener('change', () => {
+        const f = file.files[0]; if (!f) return;
+        f.text().then(txt => {
+          const data = JSON.parse(txt.replace(/^﻿/, ''));
+          let next, what;
+          if (data && data.version === 2 && data.pallets) { next = normalize(data); what = 'Backup restored'; }
+          else if (data && (data.Pallets || data.History)) { next = fromPC(data); what = `Imported ${Object.keys(next.pallets).length} pallets from the PC tracker`; }
+          else throw new Error('unknown');
+          closeSheet();
+          commit(what, () => { S = next; });
+        }).catch(() => toast('That file isn’t a Pallet Tracker file', false, true));
+      });
+      arm(sh.querySelector('#s-reset'), 'Tap again to clear every pallet', () => {
+        closeSheet();
+        commit('Cleared all pallets', () => { S.pallets = {}; });
+      });
+    });
+}
+
+function openHistory(filter) {
+  const fmt = ts => { const d = new Date(String(ts).replace(' ', 'T')); return isNaN(d) ? esc(ts) : esc(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })); };
+  const draw = f => {
+    const q = norm(f);
+    const rows = S.history.filter(h => !q || norm(h.id).includes(q) || norm(h.by).includes(q) || norm(h.toLoc) === q || norm(h.fromLoc) === q).slice(0, 400);
+    return rows.map(h => {
+      const what = h.note && /^(Added|Deleted|Edited)/.test(h.note) ? esc(h.note) : `${esc(h.fromLoc || h.fromArea || '—')} → ${esc(h.toLoc || h.toArea || '—')}${h.note ? ' · ' + esc(h.note) : ''}`;
+      return `<button class="hrow" data-k="${esc(keyOf(h.id, h.type))}"><span class="ht">${fmt(h.ts)}</span><span><b>${esc(h.id)}</b> <small>${esc(h.type)}</small><br>${what} <small>· ${esc(h.by)}</small></span></button>`;
+    }).join('') || '<p class="hint">Nothing matches.</p>';
+  };
+  openSheet(`<h3>History</h3><div class="meta">Newest first. Tap a row to find that pallet.</div>
+    <div class="field"><input type="text" id="h-q" placeholder="Filter by pallet, name or spot" value="${esc(filter)}" autocomplete="off" autocapitalize="characters"></div>
+    <div class="hist" id="h-list">${draw(filter)}</div>
+    <div class="row"><button class="btn soft" id="h-back">Back to settings</button></div>`,
+    sh => {
+      const list = sh.querySelector('#h-list');
+      sh.querySelector('#h-q').addEventListener('input', e => { list.innerHTML = draw(e.target.value); });
+      list.addEventListener('click', e => {
+        const r = e.target.closest('[data-k]'); if (!r) return;
+        if (!S.pallets[r.dataset.k]) return toast('That pallet isn’t on the tracker any more');
+        closeSheet(); setTimeout(() => flash(r.dataset.k, true), 300);
+      });
+      sh.querySelector('#h-back').addEventListener('click', openSettings);
+    });
+}
+
+// PC tracker (1.2) file format <-> tablet
+function fromPC(d) {
+  const s = defaults();
+  s.user = S.user; s.projects = S.projects; s.statuses = S.statuses; s.lastType = S.lastType;
+  const arr = v => Array.isArray(v) ? v : v ? [v] : [];
+  const fronts = arr(d.FrontLocations).map(f => String(f.Name || '').trim()).filter(Boolean);
+  if (fronts.length) s.fronts = [...new Set(fronts)];
+  const markers = {};
+  for (const r of arr(d.Pallets)) {
+    const id = String(r.PalletId || '').trim(); if (!id) continue;
+    const type = String(r.PalletType || 'Press').trim() || 'Press';
+    if (norm(id) === 'TXCA-LQ-01') continue;                                  // retired in 1.2
+    const c = parseCell(String(r.Row || '') + (r.Column || ''));
+    if (norm(id).startsWith('WALL')) { if (r.Area === 'Warehouse' && c) (markers[c.n] = markers[c.n] || []).push(c.l); continue; }
+    const p = { id, type, status: String(r.Status || ''), books: +r.BookCount || 0, notes: String(r.Notes || ''), moved: String(r.LastMoved || ''), by: String(r.LastMovedBy || ''), area: 'Front', cell: '', front: '' };
+    if (r.Area === 'Warehouse' && c) { p.area = 'Warehouse'; p.cell = cellId(c.l, c.n); }
+    else { p.front = String(r.FrontLocation || '').trim() || s.fronts[0]; if (!s.fronts.includes(p.front)) s.fronts.push(p.front); }
+    s.pallets[keyOf(id, type)] = p;
+  }
+  const walls = new Set();
+  for (const [n, ls] of Object.entries(markers)) for (let l = Math.min(...ls); l <= Math.max(...ls); l++) if (!fixedWall(l, +n)) walls.add(cellId(l, +n));
+  s.walls = [...walls];
+  s.history = arr(d.History).map(h => ({ ts: String(h.Timestamp || ''), id: String(h.PalletId || ''), type: String(h.PalletType || ''), fromArea: String(h.FromArea || ''), fromLoc: String(h.FromLocation || ''), toArea: String(h.ToArea || ''), toLoc: String(h.ToLocation || ''), by: String(h.MovedBy || ''), note: String(h.Note || '') }))
+    .sort((a, b) => b.ts < a.ts ? -1 : b.ts > a.ts ? 1 : 0);
+  return s;
+}
+function toPC() {
+  const P = Object.values(S.pallets).sort((a, b) => natural(a.id, b.id)).map(p => {
+    const c = p.area === 'Warehouse' ? parseCell(p.cell) : null;
+    return { PalletId: p.id, Area: p.area, Row: c ? letter(c.l) : '', Column: c ? c.n : 0, FrontLocation: p.area === 'Front' ? p.front : '', Status: p.status || '', PalletType: p.type, BookCount: +p.books || 0, Notes: p.notes || '', LastMoved: p.moved || '', LastMovedBy: p.by || '' };
+  });
+  // extra walls go back as WALL markers, one per spot, like the PC tracker uses
+  for (const w of S.walls) { const c = parseCell(w); P.push({ PalletId: 'WALL-' + w, Area: 'Warehouse', Row: letter(c.l), Column: c.n, FrontLocation: '', Status: '', PalletType: 'Press', BookCount: 0, Notes: '', LastMoved: '', LastMovedBy: '' }); }
+  return JSON.stringify({
+    Pallets: P,
+    FrontLocations: S.fronts.map(n => ({ Name: n, Pallet: '' })),
+    History: S.history.slice().reverse().map(h => ({ Timestamp: h.ts, PalletId: h.id, PalletType: h.type, FromArea: h.fromArea, FromLocation: h.fromLoc, ToArea: h.toArea, ToLocation: h.toLoc, MovedBy: h.by, Note: h.note }))
+  }, null, 2);
+}
+
+// ------------------------------------------------------------------ header
+const q = $('#q'), results = $('#results');
+function search() {
+  UI.q = q.value; $('#searchBox').classList.toggle('has', !!q.value);
+  const t = norm(q.value);
+  if (!t) { results.hidden = true; render(); return; }
+  const hits = Object.entries(S.pallets).filter(([, p]) => norm(p.id).includes(t) || norm(locText(p)) === t)
+    .sort((a, b) => natural(a[1].id, b[1].id)).slice(0, 12);
+  results.innerHTML = hits.length ? hits.map(([k, p]) => `<button class="res" data-k="${esc(k)}"><span><b>${esc(p.id)}</b> · ${esc(p.type)}</span><small>${esc(locText(p))}</small></button>`).join('')
+    : (parseCell(t) ? `<button class="res" data-cell="${esc(t)}"><span>Spot <b>${esc(t)}</b></span><small>${isWall(t) ? 'wall' : 'empty'}</small></button>` : '<div class="res none">No pallet matches</div>');
+  results.hidden = false;
+  render();
+}
+q.addEventListener('input', search);
+q.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = results.querySelector('[data-k],[data-cell]'); if (f) f.click(); } });
+q.addEventListener('focus', () => { if (q.value) results.hidden = false; });
+results.addEventListener('click', e => {
+  const r = e.target.closest('[data-k],[data-cell]'); if (!r) return;
+  results.hidden = true; q.blur();
+  if (r.dataset.k) flash(r.dataset.k, true);
+  else { const el = document.querySelector(`[data-cell="${r.dataset.cell}"]`); if (el) { const mr = map.getBoundingClientRect(), er = el.getBoundingClientRect(); map.scrollBy({ left: er.left - mr.left - mr.width / 2, top: er.top - mr.top - mr.height / 2, behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } }
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchBox')) results.hidden = true; });
+$('#qclear').addEventListener('click', () => { q.value = ''; search(); });
+$('#filters').addEventListener('click', e => { const c = e.target.closest('[data-proj]'); if (!c) return; UI.proj = UI.proj === c.dataset.proj ? null : c.dataset.proj; render(); });
+$('#newBtn').addEventListener('click', () => openPallet(null, { area: 'Front', front: S.fronts[0] }));
+$('#undoBtn').addEventListener('click', undo);
+$('#menuBtn').addEventListener('click', openSettings);
+$('#whoBtn').addEventListener('click', () => openWho(false));
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  if (a.dataset.act === 'undo') { $('#toast').classList.remove('show'); undo(); }
+  if (a.dataset.act === 'cancelmove') { UI.moving = null; render(); }
+});
+// shared tablet: after 10 idle minutes, check who's using it on the next touch
+let lastActive = Date.now();
+document.addEventListener('pointerdown', () => {
+  if (S.user && Date.now() - lastActive > 10 * 60000 && $('#sheet').hidden) setTimeout(() => openWho(true), 0);
+  lastActive = Date.now();
+}, true);
+
+applyZoom();
+render();
+if (!S.user) setTimeout(() => openWho(false), 400);
+
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
