@@ -176,11 +176,11 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   .pp-head small{font-size:8pt;color:#333}
   .pp-key{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
   .pp-key span{border:1px solid #444;padding:0 5px;font-size:7pt;font-weight:700;border-radius:3px}
-  .pg{display:grid;grid-template-columns:.24in repeat(26,1fr);grid-template-rows:.18in repeat(35,.262in);border-top:1px solid #555;border-left:1px solid #555}
+  .pg{display:grid;grid-template-columns:.24in repeat(26,1fr);grid-template-rows:.2in repeat(35,.286in);border-top:1px solid #555;border-left:1px solid #555}
   .pg>div{border-right:1px solid #999;border-bottom:1px solid #999;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center}
   .pg .h{background:#E4F0D6;font-weight:800;font-size:7pt}
   .pg .w{background:repeating-linear-gradient(45deg,#bbb 0 3px,#999 3px 6px)}
-  .pg .p{background:var(--f);color:var(--k);font-weight:800;font-size:5.6pt;line-height:1.02;word-break:normal;overflow-wrap:anywhere;padding:0 1px}
+  .pg .p{background:var(--f);color:var(--k);font-weight:800;font-size:6pt;line-height:1.02;word-break:normal;overflow-wrap:anywhere;padding:0 1px}
   .pp2{break-before:page;page-break-before:always}
   .pp2 h2{font-size:11pt;margin:.12in 0 .05in;border-bottom:1.5px solid #000}
   .fz{display:grid;grid-template-columns:repeat(2,1fr);gap:.1in .25in}
@@ -949,7 +949,7 @@ document.addEventListener('pointerdown', () => {
 }, true);
 
 // ------------------------------------------------------------------ print
-// Page 1: the whole A–Z × 1–35 grid on one sheet. Page 2+: Front areas and every warehouse pallet by spot.
+// Prints just the A–Z × 1–35 grid on one sheet.
 function shortener() {
   const ids = Object.values(S.pallets).map(p => p.id);
   if (ids.length < 2) return { cut: '', f: id => id };
@@ -960,8 +960,7 @@ function shortener() {
 }
 function printMap() {
   index();
-  const sh = shortener(), ps = Object.entries(S.pallets);
-  const inWh = ps.filter(([, p]) => p.area === 'Warehouse');
+  const sh = shortener();
   const g = ['<div class="h"></div>'];
   for (let l = 0; l < LETTERS; l++) g.push(`<div class="h">${letter(l)}</div>`);
   for (let n = 1; n <= NUMBERS; n++) {
@@ -973,21 +972,7 @@ function printMap() {
       else g.push('<div></div>');
     }
   }
-  const stamp = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  const key = S.projects.map(p => `<span style="background:${esc(p.fill)};color:${esc(p.ink)}">${esc(p.name)}</span>`).join('');
-  const row = p => `<tr><td><i style="${colorVars(p.type)}"></i>${esc(p.id)}</td><td>${esc(p.type)}</td><td>${esc(p.status || '')}</td><td class="n">${(+p.books || 0).toLocaleString()}</td></tr>`;
-  const fronts = S.fronts.map(f => {
-    const list = ps.filter(([, p]) => p.area === 'Front' && p.front === f).map(([, p]) => p).sort((a, b) => natural(a.id, b.id));
-    return `<div><h3>${esc(f)} · ${list.length}</h3>${list.length ? `<table class="pt"><tr><th>Pallet</th><th>Project</th><th>Status</th><th class="n">Books</th></tr>${list.map(row).join('')}</table>` : '<small>Empty</small>'}</div>`;
-  }).join('');
-  const bySpot = inWh.map(([, p]) => p).sort((a, b) => { const x = parseCell(a.cell), y = parseCell(b.cell); return x.l - y.l || x.n - y.n; });
-  $('#print').innerHTML =
-    `<div class="pp-head"><div><h1>Warehouse map</h1><small>${esc(stamp)} · ${inWh.length} pallets in the warehouse${sh.cut ? ` · IDs shown without “${esc(sh.cut)}”` : ''}${S.user ? ' · printed by ' + esc(S.user) : ''}</small></div><div class="pp-key">${key}</div></div>` +
-    `<div class="pg">${g.join('')}</div>` +
-    `<div class="pp2"><h2>Front</h2><div class="fz">${fronts}</div>` +
-    `<h2>Warehouse by spot</h2><div class="cols"><table class="pt"><tr><th>Spot</th><th>Pallet</th><th>Project</th><th>Status</th><th class="n">Books</th></tr>` +
-    bySpot.map(p => `<tr><td><b>${esc(p.cell)}</b></td><td><i style="${colorVars(p.type)}"></i>${esc(p.id)}</td><td>${esc(p.type)}</td><td>${esc(p.status || '')}</td><td class="n">${(+p.books || 0).toLocaleString()}</td></tr>`).join('') +
-    `</table></div></div>`;
+  $('#print').innerHTML = `<div class="pg">${g.join('')}</div>`;
   setTimeout(() => { try { window.print(); } catch (e) { toast('Printing isn’t available here', false, true); } }, 60);
 }
 $('#zPrint').addEventListener('click', printMap);
