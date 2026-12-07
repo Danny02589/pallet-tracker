@@ -128,7 +128,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .field{margin-bottom:13px}
 .lbl{display:block;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
 .sect{font-size:12px;font-weight:800;color:var(--deep);text-transform:uppercase;letter-spacing:.6px;margin:20px 0 8px;padding-top:12px;border-top:2px dashed var(--line)}
-.sheet input[type=text],.sheet input[type=number],.sheet textarea{width:100%;border:2px solid var(--ink);border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit;outline:none;background:#fff;color:var(--ink)}
+.sheet input[type=text],.sheet input[type=number],.sheet input[type=password],.sheet textarea{width:100%;border:2px solid var(--ink);border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit;outline:none;background:#fff;color:var(--ink)}
 .sheet input:focus,.sheet textarea:focus{box-shadow:0 0 0 3px var(--fig)}
 .sheet textarea{resize:none}
 .err{color:var(--bad);font-weight:700;font-size:13px;margin-top:6px}
@@ -233,6 +233,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 {
 'use strict';
 const KEY = 'palletTracker.v2', PREF = 'palletTracker.prefs';
+const CLEAR_PIN = '0258';   // PIN for Settings → Clear all pallets
 const LETTERS = 26, NUMBERS = 35;
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -264,14 +265,21 @@ function normalize(s) {
   const d = defaults();
   for (const k of Object.keys(d)) if (s[k] == null) s[k] = d[k];
   if (!s.fronts.length) s.fronts = d.fronts.slice();
+  const wallSet = new Set(s.walls);
+  for (const [k, p] of Object.entries(s.pallets)) {
+    // a pallet named like "PILLAR" marks a building pillar: turn it into a permanent gray block
+    if (p.area === 'Warehouse' && /PILLAR/i.test(p.id) && parseCell(p.cell)) { wallSet.add(norm(p.cell)); delete s.pallets[k]; }
+  }
+  s.walls = [...wallSet].filter(c => { const x = parseCell(c); return x && !fixedWall(x.l, x.n); });
   for (const p of Object.values(s.pallets)) {
-    if (p.area === 'Warehouse' && !parseCell(p.cell)) { p.area = 'Front'; p.cell = ''; p.front = s.fronts[0]; }
+    if (p.area === 'Warehouse' && (!parseCell(p.cell) || wallSet.has(p.cell))) { p.area = 'Front'; p.cell = ''; p.front = s.fronts[0]; }
     if (p.area === 'Front' && !s.fronts.includes(p.front)) s.fronts.push(p.front || s.fronts[0]);
   }
   return s;
 }
 let S;
 try { const raw = JSON.parse(localStorage.getItem(KEY)); S = raw && raw.version === 2 ? normalize(raw) : defaults(); } catch (e) { S = defaults(); }
+try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
 let prefs = { cs: 46 };
 try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF)) || {}); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
@@ -752,8 +760,8 @@ function openSettings() {
     <div id="s-fronts">${S.fronts.map(f => `<div class="frow" data-orig="${esc(f)}"><input type="text" value="${esc(f)}" maxlength="30"><button class="btn bad" data-rm>✕</button></div>`).join('')}</div>
     <button class="btn soft" id="s-addf">＋ Add area</button>
     <div class="sect">Warehouse walls</div>
-    <div class="hint" style="margin:0 0 8px">A1–N7 is always wall. Add any other wall spots here, e.g. <b>O12, P20-T20</b>.</div>
-    <textarea id="s-walls" rows="2">${esc(S.walls.slice().sort(natural).join(', '))}</textarea>
+    <div class="hint" style="margin:0 0 8px">Gray blocks are permanent and can’t be removed. A1–N7 is always wall${S.walls.length ? ', plus <b>' + esc(S.walls.slice().sort(natural).join(', ')) + '</b>' : ''}.</div>
+    <input type="text" id="s-walls" placeholder="Add gray blocks, e.g. O12, P20-T20" autocapitalize="characters" autocomplete="off">
     <div class="sect">Projects</div>
     <div class="hint" style="margin:0 0 8px">One per line: <b>Name : cell colour : text colour</b></div>
     <textarea id="s-proj" rows="4">${esc(S.projects.map(p => `${p.name} : ${p.fill} : ${p.ink}`).join('\n'))}</textarea>
@@ -766,7 +774,9 @@ function openSettings() {
     <div class="row"><button class="btn soft" id="s-pc">Export for PC tracker</button></div>
     <input type="file" id="s-file" accept=".json,application/json,text/plain" hidden>
     <p class="hint">Import takes a tablet backup or the PC tracker’s <b>PalletTrackerData.json</b> and replaces what’s on the tablet (Undo still works). Last backup: ${S.lastBackup ? new Date(S.lastBackup).toLocaleString() : 'never'}.</p>
-    <div class="row"><button class="btn bad" id="s-reset">Clear all pallets</button></div>`,
+    <div class="row"><button class="btn bad" id="s-reset">Clear all pallets</button></div>
+    <div class="row" id="s-pinrow" hidden><input type="password" id="s-pin" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off" style="flex:1;width:auto"><button class="btn bad armed" id="s-pinok">Clear everything</button></div>
+    <div class="err" id="s-pinerr" hidden>Wrong PIN.</div>`,
     sh => {
       const list = sh.querySelector('#s-fronts');
       list.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b && list.children.length > 1) b.parentElement.remove(); });
@@ -797,7 +807,7 @@ function openSettings() {
             if (to !== p.front) { if (!rename[p.front]) { addHist(p, 'Front', p.front, 'Front', to, 'Area removed'); moved++; } p.front = to; }
           }
           S.fronts = names;
-          S.walls = w.cells.filter(c => { const x = parseCell(c); return !fixedWall(x.l, x.n); });
+          S.walls = [...new Set(S.walls.concat(w.cells))].filter(c => { const x = parseCell(c); return !fixedWall(x.l, x.n); });
           if (projects.length) S.projects = projects;
           if (statuses.length) S.statuses = statuses;
         });
@@ -830,14 +840,21 @@ function openSettings() {
           if (data && data.version === 2 && data.pallets) { next = normalize(data); what = 'Backup restored'; }
           else if (data && (data.Pallets || data.History)) { next = fromPC(data); what = `Imported ${Object.keys(next.pallets).length} pallets from the PC tracker`; }
           else throw new Error('unknown');
+          next.walls = [...new Set((next.walls || []).concat(S.walls))];
+          normalize(next);
           closeSheet();
           commit(what, () => { S = next; });
         }).catch(() => toast('That file isn’t a Pallet Tracker file', false, true));
       });
-      arm(sh.querySelector('#s-reset'), 'Tap again to clear every pallet', () => {
+      const pinRow = sh.querySelector('#s-pinrow'), pin = sh.querySelector('#s-pin'), pinErr = sh.querySelector('#s-pinerr');
+      sh.querySelector('#s-reset').addEventListener('click', () => { pinRow.hidden = false; pin.value = ''; pin.focus(); });
+      const tryClear = () => {
+        if (pin.value !== CLEAR_PIN) { pinErr.hidden = false; pin.value = ''; pin.focus(); buzz([30, 40, 30]); return; }
         closeSheet();
         commit('Cleared all pallets', () => { S.pallets = {}; });
-      });
+      };
+      sh.querySelector('#s-pinok').addEventListener('click', tryClear);
+      pin.addEventListener('keydown', e => { if (e.key === 'Enter') tryClear(); });
     });
 }
 
@@ -874,13 +891,14 @@ function fromPC(d) {
   const arr = v => Array.isArray(v) ? v : v ? [v] : [];
   const fronts = arr(d.FrontLocations).map(f => String(f.Name || '').trim()).filter(Boolean);
   if (fronts.length) s.fronts = [...new Set(fronts)];
-  const markers = {};
+  const markers = {}, pillars = [];
   for (const r of arr(d.Pallets)) {
     const id = String(r.PalletId || '').trim(); if (!id) continue;
     const type = String(r.PalletType || 'Press').trim() || 'Press';
     if (norm(id) === 'TXCA-LQ-01') continue;                                  // retired in 1.2
     const c = parseCell(String(r.Row || '') + (r.Column || ''));
     if (norm(id).startsWith('WALL')) { if (r.Area === 'Warehouse' && c) (markers[c.n] = markers[c.n] || []).push(c.l); continue; }
+    if (/PILLAR/i.test(id) && r.Area === 'Warehouse' && c) { pillars.push(cellId(c.l, c.n)); continue; }
     const p = { id, type, status: String(r.Status || ''), books: +r.BookCount || 0, notes: String(r.Notes || ''), moved: String(r.LastMoved || ''), by: String(r.LastMovedBy || ''), area: 'Front', cell: '', front: '' };
     if (r.Area === 'Warehouse' && c) { p.area = 'Warehouse'; p.cell = cellId(c.l, c.n); }
     else { p.front = String(r.FrontLocation || '').trim() || s.fronts[0]; if (!s.fronts.includes(p.front)) s.fronts.push(p.front); }
@@ -888,6 +906,7 @@ function fromPC(d) {
   }
   const walls = new Set();
   for (const [n, ls] of Object.entries(markers)) for (let l = Math.min(...ls); l <= Math.max(...ls); l++) if (!fixedWall(l, +n)) walls.add(cellId(l, +n));
+  pillars.forEach(p => walls.add(p));
   s.walls = [...walls];
   s.history = arr(d.History).map(h => ({ ts: String(h.Timestamp || ''), id: String(h.PalletId || ''), type: String(h.PalletType || ''), fromArea: String(h.FromArea || ''), fromLoc: String(h.FromLocation || ''), toArea: String(h.ToArea || ''), toLoc: String(h.ToLocation || ''), by: String(h.MovedBy || ''), note: String(h.Note || '') }))
     .sort((a, b) => b.ts < a.ts ? -1 : b.ts > a.ts ? 1 : 0);
