@@ -164,6 +164,35 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 @media (orientation:portrait){main{flex-direction:column}.fr{width:auto;height:38%}}
 @media (max-width:1100px){.stats{display:none}}
 @media (max-width:900px){.chips{display:none}}
+/* ---------- print: the real grid on paper ---------- */
+#print{display:none}
+@page{size:letter portrait;margin:.35in}
+@media print{
+  html,body{height:auto;overflow:visible;background:#fff;display:block}
+  body>*:not(#print){display:none!important}
+  #print{display:block;color:#000;font:9pt/1.25 "Segoe UI",Roboto,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:.06in}
+  .pp-head h1{margin:0;font-size:14pt}
+  .pp-head small{font-size:8pt;color:#333}
+  .pp-key{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .pp-key span{border:1px solid #444;padding:0 5px;font-size:7pt;font-weight:700;border-radius:3px}
+  .pg{display:grid;grid-template-columns:.24in repeat(26,1fr);grid-template-rows:.18in repeat(35,.262in);border-top:1px solid #555;border-left:1px solid #555}
+  .pg>div{border-right:1px solid #999;border-bottom:1px solid #999;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center}
+  .pg .h{background:#E4F0D6;font-weight:800;font-size:7pt}
+  .pg .w{background:repeating-linear-gradient(45deg,#bbb 0 3px,#999 3px 6px)}
+  .pg .p{background:var(--f);color:var(--k);font-weight:800;font-size:5.6pt;line-height:1.02;word-break:normal;overflow-wrap:anywhere;padding:0 1px}
+  .pp2{break-before:page;page-break-before:always}
+  .pp2 h2{font-size:11pt;margin:.12in 0 .05in;border-bottom:1.5px solid #000}
+  .fz{display:grid;grid-template-columns:repeat(2,1fr);gap:.1in .25in}
+  .fz h3{margin:0 0 2px;font-size:9.5pt}
+  table.pt{width:100%;border-collapse:collapse;font-size:7.5pt}
+  .pt th,.pt td{border-bottom:1px solid #bbb;padding:1.5px 4px;text-align:left;white-space:nowrap}
+  .pt td.n{text-align:right}
+  .pt i{display:inline-block;width:8px;height:8px;border:1px solid #444;background:var(--f);margin-right:4px;vertical-align:-1px}
+  .cols{columns:2;column-gap:.3in}
+  .cols table{break-inside:auto}
+  .cols tr{break-inside:avoid}
+}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -187,7 +216,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 <main>
   <section class="panel wh">
     <div class="ph"><div><h2>Warehouse</h2><span id="whCount"></span></div>
-      <div class="zoom"><button class="btn" id="zOut" aria-label="Zoom out">−</button><button class="btn" id="zFit">Fit</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div></div>
+      <div class="zoom"><button class="btn" id="zOut" aria-label="Zoom out">−</button><button class="btn" id="zFit">Fit</button><button class="btn" id="zIn" aria-label="Zoom in">+</button><button class="btn" id="zPrint">Print</button></div></div>
     <div class="map" id="map"><div class="grid" id="grid"></div></div>
   </section>
   <section class="panel fr">
@@ -198,6 +227,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" hidden></div>
 <div class="toast" id="toast"></div>
+<div id="print"></div>
 
 <script>
 {
@@ -917,6 +947,50 @@ document.addEventListener('pointerdown', () => {
   if (S.user && Date.now() - lastActive > 10 * 60000 && $('#sheet').hidden) setTimeout(() => openWho(true), 0);
   lastActive = Date.now();
 }, true);
+
+// ------------------------------------------------------------------ print
+// Page 1: the whole A–Z × 1–35 grid on one sheet. Page 2+: Front areas and every warehouse pallet by spot.
+function shortener() {
+  const ids = Object.values(S.pallets).map(p => p.id);
+  if (ids.length < 2) return { cut: '', f: id => id };
+  let pre = ids[0];
+  for (const id of ids) while (pre && !id.startsWith(pre)) pre = pre.slice(0, -1);
+  pre = pre.slice(0, pre.lastIndexOf('-') + 1);                    // only cut whole segments like "TXCA-"
+  return { cut: pre, f: id => pre && id.startsWith(pre) && id.length > pre.length ? id.slice(pre.length) : id };
+}
+function printMap() {
+  index();
+  const sh = shortener(), ps = Object.entries(S.pallets);
+  const inWh = ps.filter(([, p]) => p.area === 'Warehouse');
+  const g = ['<div class="h"></div>'];
+  for (let l = 0; l < LETTERS; l++) g.push(`<div class="h">${letter(l)}</div>`);
+  for (let n = 1; n <= NUMBERS; n++) {
+    g.push(`<div class="h">${n}</div>`);
+    for (let l = 0; l < LETTERS; l++) {
+      const id = cellId(l, n), k = CELLS[id];
+      if (fixedWall(l, n) || WALL.has(id)) g.push('<div class="w"></div>');
+      else if (k) { const p = S.pallets[k]; g.push(`<div class="p" style="${colorVars(p.type)}">${esc(sh.f(p.id))}</div>`); }
+      else g.push('<div></div>');
+    }
+  }
+  const stamp = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const key = S.projects.map(p => `<span style="background:${esc(p.fill)};color:${esc(p.ink)}">${esc(p.name)}</span>`).join('');
+  const row = p => `<tr><td><i style="${colorVars(p.type)}"></i>${esc(p.id)}</td><td>${esc(p.type)}</td><td>${esc(p.status || '')}</td><td class="n">${(+p.books || 0).toLocaleString()}</td></tr>`;
+  const fronts = S.fronts.map(f => {
+    const list = ps.filter(([, p]) => p.area === 'Front' && p.front === f).map(([, p]) => p).sort((a, b) => natural(a.id, b.id));
+    return `<div><h3>${esc(f)} · ${list.length}</h3>${list.length ? `<table class="pt"><tr><th>Pallet</th><th>Project</th><th>Status</th><th class="n">Books</th></tr>${list.map(row).join('')}</table>` : '<small>Empty</small>'}</div>`;
+  }).join('');
+  const bySpot = inWh.map(([, p]) => p).sort((a, b) => { const x = parseCell(a.cell), y = parseCell(b.cell); return x.l - y.l || x.n - y.n; });
+  $('#print').innerHTML =
+    `<div class="pp-head"><div><h1>Warehouse map</h1><small>${esc(stamp)} · ${inWh.length} pallets in the warehouse${sh.cut ? ` · IDs shown without “${esc(sh.cut)}”` : ''}${S.user ? ' · printed by ' + esc(S.user) : ''}</small></div><div class="pp-key">${key}</div></div>` +
+    `<div class="pg">${g.join('')}</div>` +
+    `<div class="pp2"><h2>Front</h2><div class="fz">${fronts}</div>` +
+    `<h2>Warehouse by spot</h2><div class="cols"><table class="pt"><tr><th>Spot</th><th>Pallet</th><th>Project</th><th>Status</th><th class="n">Books</th></tr>` +
+    bySpot.map(p => `<tr><td><b>${esc(p.cell)}</b></td><td><i style="${colorVars(p.type)}"></i>${esc(p.id)}</td><td>${esc(p.type)}</td><td>${esc(p.status || '')}</td><td class="n">${(+p.books || 0).toLocaleString()}</td></tr>`).join('') +
+    `</table></div></div>`;
+  setTimeout(() => { try { window.print(); } catch (e) { toast('Printing isn’t available here', false, true); } }, 60);
+}
+$('#zPrint').addEventListener('click', printMap);
 
 applyZoom();
 render();
